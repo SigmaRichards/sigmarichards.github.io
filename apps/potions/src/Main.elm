@@ -18,7 +18,7 @@ import Data.MerchantsByIngredient exposing ( merchantByIngredientData )
 
 type alias Model = List String
 init : Model
-init = []
+init = [ "Restore Magicka", "Restore Health" ]
 
 type Msg
   = AddEffect    String
@@ -42,6 +42,16 @@ update msg model =
 
 flip : (a -> b -> c) -> b -> a -> c
 flip f b a = f a b
+
+unique : List comparable -> List comparable
+unique l =
+  let
+    uStep v ls =
+      if (List.member v ls)
+        then ls
+        else v::ls
+  in
+    List.foldr uStep [] l
 
 makeCheckbox : (Bool -> Msg) -> Bool -> String -> H.Html Msg
 makeCheckbox onCheck isChecked s =
@@ -140,9 +150,11 @@ splitCheckboxes model numR =
       Dict.get ind numR 
         |> listM 
         |> List.map (flip effectCheckbox model)
-        |> listifyUHtml
-        |> List.singleton
-        |> (::) (H.text <| "Requires " ++ (String.fromInt ind) ++ " additional effect(s): ")
+        --|> listifyUHtml
+        --|> List.singleton
+        |> (::) (H.br [] [])
+        |> (::) (H.br [] [])
+        |> (::) (H.i [] <| List.singleton <| H.text <| "Requires " ++ (String.fromInt ind) ++ " additional effect(s): ")
         |> H.div []
     maxInd = 
       case (Dict.keys numR |> List.maximum) of
@@ -171,17 +183,17 @@ getCheckboxes model =
     numRequired = splitByCount nodeC
     available = splitCheckboxes model numRequired
     selected = List.map (flip effectCheckbox model) model
-      |> listifyUHtml 
-      |> List.singleton
+      --|> listifyUHtml 
+      --|> List.singleton
       |> H.div []
   in
     H.div []
-      [ H.text "Selected: "
+      [ H.b [] [ H.text "Selected: " ]
       , selected
       , H.text <| "Number of formulae: " ++ countS
       , H.br [] []
       , H.br [] []
-      , H.text "Available: "
+      , H.b [] [ H.text "Available: " ]
       , available
       ]
 
@@ -192,30 +204,14 @@ viewFormula f =
     iString {name, value} = name ++ " (" ++ (String.fromInt value) ++ ")"
     ingElem = List.map iString f
       |> List.map (H.text)
-      |> listifyUHtml
-      |> List.singleton
+      |> List.intersperse (H.br [] [])
       |> H.div []
-    valElem = H.div [] 
-      [ H.text <| "Total value: " ++ (String.fromInt totalValue)
-      ]
+    valElem = H.i [] [ H.text <| "Total value: " ++ (String.fromInt totalValue) ]
   in
     H.div []
-      [ H.div [] 
-        [ H.text "Ingredients:"
-        , ingElem
-        ]
+      [ ingElem
       , valElem
       ]
-
-unique : List comparable -> List comparable
-unique l =
-  let
-    uStep v ls =
-      if (List.member v ls)
-        then ls
-        else v::ls
-  in
-    List.foldr uStep [] l
 
 viewFormulae : Model -> H.Html Msg
 viewFormulae model = 
@@ -228,18 +224,64 @@ viewFormulae model =
         _      -> {name = "Invalid potion", formulae = []}
   in
     H.div []
-      [ H.text ("Potion Name: " ++ name)
+      [ H.b [] [ H.text "Formulae: " ]
       , H.br [] []
-      , H.text "Formulae: "
       , H.br [] []
       , ( List.map viewFormula formulae 
-            |> listifyHtml
+            |> List.indexedMap 
+              ( \a b ->
+                  H.div [] [H.i [] [H.u [] [H.text ("Potion " ++ (String.fromInt a))]], b])
             |> List.intersperse (H.br [] [])
-            |> H.ol []
+            |> H.div []
         )
       ] 
 viewMerchants : Model -> H.Html Msg
-viewMerchants model =
+viewMerchants model = 
+  viewMerchantsByIngredients model
+  --viewIngredientsByMerchants model
+
+viewMerchantsByIngredients : Model -> H.Html Msg
+viewMerchantsByIngredients model =
+  let
+    node = Tree.getTreeNodeR potionTree model
+    valM = Tree.getValueM node
+    {name, formulae} = 
+      case valM of
+        Just p -> p
+        _      -> {name = "Invalid potion", formulae = []}
+    outM mMI =
+      case mMI of
+        Just (_, mi) -> mi
+        _            -> []
+    uniqueIngredients = formulae
+      |> List.map (List.map (\a->a.name))
+      |> List.concat 
+      |> unique
+    merchantStr i m =
+      let
+        q = m.ingredients
+          |> List.filter (\(ci, cq) -> ci.name == i)
+          |> List.map (\(_, cq) -> String.fromInt cq)
+          |> String.join ","
+      in
+        m.name ++ " (Qty: " ++ (q) ++ ")"
+    showIngredient i = Dict.get i merchantByIngredientData |> outM
+      |> List.map (merchantStr i)
+      |> List.map (H.text)
+      |> (::) (H.i [] [H.u [] [ H.text i ]])
+      |> List.intersperse (H.br [] [])
+  in
+    H.div []
+      [ H.b [] [ H.text "Merchants by Ingredient:" ]
+      , uniqueIngredients
+        |> List.map showIngredient
+        |> List.intersperse [H.br [] [], H.br [] []]
+        |> List.concat
+        |> H.div []
+      ]
+
+viewIngredientsByMerchants : Model -> H.Html Msg
+viewIngredientsByMerchants model =
   let
     node = Tree.getTreeNodeR potionTree model
     valM = Tree.getValueM node
@@ -263,18 +305,20 @@ viewMerchants model =
     showMerchant m = getMerchant m
       |> .ingredients
       |> List.filter (\(a,b)->List.member a.name uniqueIngredients)
-      |> List.map (\(a,b)->a.name ++ " (" ++ (String.fromInt b) ++ ")")
+      |> List.map (\(a,b)->a.name ++ " (Qty: " ++ (String.fromInt b) ++ ")")
       |> List.map H.text
-      |> listifyUHtml
-      |> List.singleton
-      |> (::) (H.text m)
+      |> (::) (H.i [] [ H.u [] [H.text m]])
+      |> List.intersperse (H.br [] [])
+      --|> listifyUHtml
+      --|> List.singleton
       |> H.div []
     showMerchants = uniqueMerchants
       |> List.map showMerchant
-      |> listifyUHtml
+      |> List.intersperse (H.br [] [])
+      |> H.div []
   in
     H.div []
-      [ H.text "Merchants:"
+      [ H.b [] [ H.text "Ingredients by Merchant:" ]
       , showMerchants
       ]
 
