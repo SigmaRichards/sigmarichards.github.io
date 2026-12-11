@@ -10,6 +10,8 @@ ASSETS_DIR="assets"
 SKELETON_FILE="index.html"
 DEFAULTS="defaults"
 
+BUILD_BLOG="python3 blog_build.py"
+
 build-app () {
 	c_dir=$1
 	mkdir -p $ROOT_DIR/$BUILD_DIR/$c_dir
@@ -57,3 +59,4 @@ cd $ROOT_DIR/$BUILD_DIR
 mv $ROOT_APP/* .
 rm -r $ROOT_APP
 cd $ROOT_DIR
+$BUILD_BLOG
