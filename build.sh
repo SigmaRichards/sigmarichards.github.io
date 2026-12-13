@@ -60,3 +60,4 @@ mv $ROOT_APP/* .
 rm -r $ROOT_APP
 cd $ROOT_DIR
 $BUILD_BLOG
+cp -r $ASSETS_DIR $BUILD_DIR
