@@ -33,29 +33,3 @@ jobs:
         
       - name: Setup trunk
         run: cargo install --locked trunk
-        
-      - name: Setup pandoc
-        run: sudo apt install -y pandoc
-
-      - name: Checkout
-        uses: actions/checkout@v7
-     
-      - name: Build Elm artifact
-        uses: jorelali/setup-elm@v6
-        with:
-          elm-version: 0.19.1
-          #    run-as-root: true
-
-      - run: ./build.sh
-
-      - name: Setup Pages
-        uses: actions/configure-pages@v6
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: 'build'
-          
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v5
