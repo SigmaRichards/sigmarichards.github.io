@@ -1,0 +1,53 @@
+html {
+	max-width: 80ch;
+	margin: 0 auto;
+}
+h1 {
+	display: flex;
+	justify-content: center;
+}
+#description {
+	display: flex;
+	justify-content: center;
+}
+#dropContainer {
+	display: flex;
+	justify-content: center;
+	border: 3px solid;
+	border-radius: 15px;
+}
+#innerContainer {
+	top: 0;
+	left: 0;
+	height: 100%;
+	width: 100%;
+}
+#dropContainer input {
+	display: none;
+}
+
+#countSummary {
+	display: flex;
+	justify-content: space-evenly;
+}
+
+#countReady {	
+	border: 3px solid green;
+	border-radius: 8px;
+	padding: 4px;
+}
+
+#countFail {	
+	border: 3px solid red;
+	border-radius: 8px;
+	padding: 4px;
+}
+
+#allActions {
+	display: flex;
+}
+
+.bookItem {
+	display: flex;
+	justify-content: space-between;
+}

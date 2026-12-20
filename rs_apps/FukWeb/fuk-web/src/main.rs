@@ -4,12 +4,13 @@ use gloo_console::log as println;
 use web_sys::DragEvent;
 use yew::{Component, Context, Html, html, Callback};
 use yew::platform::spawn_local;
+use yew::TargetCast;
 
 use fuk_ebook::{future_fuk_from_ebook_bytes,FukBook};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::JsValue;
-use web_sys::{Blob, BlobPropertyBag, HtmlAnchorElement, Url};
+use web_sys::{Blob, BlobPropertyBag, HtmlAnchorElement, Url, HtmlInputElement, Event};
 
 fn new_null_timer() -> gloo_timers::future::TimeoutFuture {
     gloo_timers::future::TimeoutFuture::new(0)
@@ -179,21 +180,37 @@ impl Component for App {
         let okay_count: usize = self.files.iter().map(|(_,v)| v.is_ready() as usize).sum();
         html!{
             <div id="app">
-                <div id="dropContainer"
-                    ondrop={ctx.link().callback(|event: DragEvent| {
-                        event.prevent_default();
-                        Msg::Opened(event.data_transfer().unwrap().files())
-                    })}
-                    ondragover={&noop_drag}
-                    ondragenter={&noop_drag}
-                    >
-                    <i class="fa fa-cloud-upload"></i>
-                    <p>{"Drop your ebooks here"}</p>
+                <h1>{"FUK Converter"}</h1>
+                <p id="description">{
+                    "Drop your eBook files here and they'll be converted to FUK format."
+                }</p>
+                <div id="dropContainer">
+                    <label for="file-upload">
+                        <div id="innerContainer"
+                            ondrop={ctx.link().callback(|event: DragEvent| {
+                                event.prevent_default();
+                                Msg::Opened(event.data_transfer().unwrap().files())
+                            })}
+                            ondragover={&noop_drag}
+                            ondragenter={&noop_drag}
+                            >
+                            <i class="fa fa-cloud-upload"></i>
+                            <p>{"Click here or drop your ebooks in this box"}</p>
+                        </div>
+                    </label>
+                    <input id="file-upload" type="file" multiple={true} onchange={
+                        ctx.link().callback(move |e: Event| {
+                            let input: HtmlInputElement = e.target_unchecked_into();
+                            Msg::Opened(input.files())
+                        })
+                    }/>
                 </div>
                 <div id="countSummary">
-                    <p>{format!("Ready: {}/{}", okay_count, file_count)}</p>
-                    <p>{format!("Errors: {}/{}", fail_count, file_count)}</p>
+                    <p id="countReady">{format!("Ready: {}/{}", okay_count, file_count)}</p>
+                    <p id="countFail" >{format!("Errors: {}/{}", fail_count, file_count)}</p>
                 </div>
+                <br/>
+                <br/>
                 <div id="allActions">
                     <div id="downloadAll">
                         <button

@@ -6,7 +6,7 @@ edition = "2024"
 [dependencies]
 base64 = "0.23.1"
 gloo = { version = "0.13.0", features = ["futures"] }
-web-sys = { version = "0.3.107", features = ["DataTransfer", "HtmlAnchorElement"] }
+web-sys = { version = "0.3.107", features = ["DataTransfer", "HtmlAnchorElement", "HtmlInputElement"] }
 yew = { version = "0.23.0", features = ["csr"] }
 fuk-ebook = {path = "../fuk-ebook"}
 js-sys = "0.3.107"
