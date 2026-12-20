@@ -12,7 +12,6 @@ fuk-ebook = {path = "../fuk-ebook"}
 js-sys = "0.3.107"
 serde = "1.0.230"
 wasm-bindgen = "0.2.130"
-yew-agent = "0.5.0"
 postcard = "1.2.0"
 gloo-console = "0.4.1"
 gloo-timers = { version = "0.4.1", features = ["futures"] }

@@ -180,7 +180,7 @@ impl Component for App {
         let okay_count: usize = self.files.iter().map(|(_,v)| v.is_ready() as usize).sum();
         html!{
             <div id="app">
-                <h1>{"FUK Converter"}</h1>
+                <h2>{"FUK Converter"}</h2>
                 <p id="description">{
                     "Drop your eBook files here and they'll be converted to FUK format."
                 }</p>
@@ -230,7 +230,7 @@ impl Component for App {
                     </div>
                 </div>
                 <div id="fileContainer">
-                    <h2>{"Files:"}</h2>
+                    <h3>{"Files:"}</h3>
                     <ul>
                     for (k, v) in &self.files {
                         <li>{show_file(v, k.to_string())}</li>
@@ -331,6 +331,15 @@ impl Component for App {
 }
 
 fn main() {
-    yew::Renderer::<App>::new().render();
+    match gloo::utils::document().get_element_by_id("appRoot") {
+        Some(root) => {
+            yew::Renderer::<App>::with_root(root).render();
+        },
+        _ => {
+            println!("Failed to find appRoot");
+            yew::Renderer::<App>::new().render();
+        }
+    }
+
 }
 

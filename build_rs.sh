@@ -8,5 +8,5 @@ PREFIX="fukconverter"
 OUT_DIR="${WORK_DIR}/${BUILD_DIR}/${PREFIX}"
 mkdir -p $OUT_DIR
 cd rs_apps/FukWeb/fuk-web
-trunk build
+trunk build --release
 cp dist/* $OUT_DIR
