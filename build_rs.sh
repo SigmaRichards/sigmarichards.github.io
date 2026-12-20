@@ -1,0 +1,12 @@
+#!/bin/bash
+
+BUILD_DIR="build"
+WORK_DIR=$(pwd)
+
+# Build FUKConverter
+PREFIX="fukconverter"
+OUT_DIR="${WORK_DIR}/${BUILD_DIR}/${PREFIX}"
+mkdir -p $OUT_DIR
+cd rs_apps/FukWeb/fuk-web
+trunk build
+cp dist/* $OUT_DIR

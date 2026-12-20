@@ -11,6 +11,7 @@ SKELETON_FILE="index.html"
 DEFAULTS="defaults"
 
 BUILD_BLOG="python3 blog_build.py"
+BUILD_RS="./build_rs.sh"
 
 build-app () {
 	c_dir=$1
@@ -61,3 +62,4 @@ rm -r $ROOT_APP
 cd $ROOT_DIR
 $BUILD_BLOG
 cp -r $ASSETS_DIR $BUILD_DIR
+$BUILD_RS

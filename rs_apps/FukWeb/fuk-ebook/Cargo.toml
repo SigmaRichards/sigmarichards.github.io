@@ -1,0 +1,10 @@
+[package]
+name = "fuk-ebook"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+ebook-rs = "0.22.0"
+html2text = "0.17.4"
+md-5 = "0.11.0"
+serde = { version = "1.0.230", features = ["derive"] }

@@ -28,6 +28,12 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
+      - name: Setup rust
+        run: rustup target add wasm32-unknown-unknown
+
+      - name: Setup trunk
+        run: cargo install --locked trunk
+
       - name: Setup pandoc
         run: sudo apt install -y pandoc
 
