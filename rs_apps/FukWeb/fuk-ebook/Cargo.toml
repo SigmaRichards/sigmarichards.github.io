@@ -5,6 +5,8 @@ edition = "2024"
 
 [dependencies]
 ebook-rs = "0.22.0"
+futures = { version = "0.3.34", features = ["executor"] }
+#gloo-console = "0.4.1"
 html2text = "0.17.4"
 md-5 = "0.11.0"
 serde = { version = "1.0.230", features = ["derive"] }
