@@ -31,6 +31,9 @@ jobs:
       - name: Setup rust
         run: rustup target add wasm32-unknown-unknown
 
+      - name: Rust nightly
+        run: rustup target add wasm32-unknown-unknown --toolchain nightly
+
       - name: Setup trunk
         run: cargo install --locked trunk
 
