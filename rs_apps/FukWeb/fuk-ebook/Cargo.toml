@@ -4,7 +4,9 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-ebook-rs = "0.22.0"
+# We don't use the async features because it FORCES
+#   the use of tokio runtime
+ebook-rs = {version = "0.23.1",  features = ["pdf", "wasm"] }
 futures = { version = "0.3.34", features = ["executor"] }
 #gloo-console = "0.4.1"
 html2text = "0.17.4"

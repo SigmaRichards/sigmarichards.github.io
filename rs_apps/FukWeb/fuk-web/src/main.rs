@@ -6,7 +6,7 @@ use yew::{Component, Context, Html, html, Callback};
 use yew::platform::spawn_local;
 use yew::TargetCast;
 
-use fuk_ebook::{future_fuk_from_ebook_bytes,FukBook};
+use fuk_ebook::{convert_to_fuk_async,FukBook};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::JsValue;
@@ -264,8 +264,8 @@ impl Component for App {
                             }
                         };
                         let f = || gloo_timers::future::TimeoutFuture::new(0);
-                        let book = future_fuk_from_ebook_bytes(&bytes, f).await;
-                        link.send_message(Msg::Converted(Details{name, data: book}));
+                        let book = convert_to_fuk_async(&bytes, f).await;
+                        link.send_message(Msg::Converted(Details{name, data: book.ok()}));
                     });
                     self.files.insert(file.name(), FileStatus::Reading);
                 }

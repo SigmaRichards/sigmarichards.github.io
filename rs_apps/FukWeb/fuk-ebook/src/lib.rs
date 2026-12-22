@@ -1,5 +1,5 @@
 use md5::{Md5, Digest};
-use ebook_rs::{EpubArchive, Book};
+use ebook_rs::Book;
 use html2text::from_read;
 
 use std::collections::HashMap;
@@ -134,9 +134,16 @@ impl FukSection {
         Ok(Self::new(name, text))
     }
     pub fn decode<R: std::io::Read>(file: &mut R) -> Result<Self, String> {
-        futures::executor::block_on(Self::decode_fut(file, || futures::future::always_ready(|| ())))
+        // This seems weird but I had some weirdness because of reentrant behaviour for the
+        // executor
+        let ret = {
+            futures::executor::block_on(Self::decode_fut(file, || futures::future::always_ready(|| ())))
+        };
+        ret
     }
     pub fn encode(&self) -> Vec<u8> {
+        // This seems weird but I had some weirdness because of reentrant behaviour for the
+        // executor
         let ret = 
             {futures::executor::block_on(self.encode_fut(|| futures::future::always_ready(|| ())))
         };
@@ -258,9 +265,16 @@ impl FukBook {
         full
     }
     pub fn decode<R: std::io::Read + std::io::Seek>(file: &mut R) -> Result<Self, String> {
-        futures::executor::block_on(Self::decode_fut(file, || futures::future::always_ready(|| ())))
+        // This seems weird but I had some weirdness because of reentrant behaviour for the
+        // executor
+        let ret = {
+            futures::executor::block_on(Self::decode_fut(file, || futures::future::always_ready(|| ())))
+        };
+        ret
     }
     pub fn encode(&self) -> Vec<u8> {
+        // This seems weird but I had some weirdness because of reentrant behaviour for the
+        // executor
         let ret = {
             futures::executor::block_on(self.encode_fut(|| futures::future::always_ready(|| ())))
         };
@@ -268,34 +282,40 @@ impl FukBook {
     }
 }
 
-pub fn fuk_from_ebook_bytes(bytes: &[u8]) -> Option<FukBook>{
-    futures::executor::block_on(future_fuk_from_ebook_bytes(bytes, || futures::future::always_ready(|| ())))
+pub fn convert_to_fuk<'a, Bytes: AsRef<[u8]>>(bytes: &Bytes) -> Result<FukBook, String> {
+    let ret = {
+        futures::executor::block_on(convert_to_fuk_async(bytes, || futures::future::always_ready(|| ())))
+    };
+    ret
 }
 
-pub async fn future_fuk_from_ebook_bytes<F: FnMut() -> T, T: Future>(bytes: &[u8], mut f: F) -> Option<FukBook>{
-    let archive = EpubArchive::from_bytes(bytes).ok()?;
-    f().await;
-    // Load ebook
-    let book = Book::from_archive_lazy(archive, "No known title").ok()?;
+pub async fn convert_to_fuk_async<'a, Bytes: AsRef<[u8]>, F: FnMut() -> T, T: Future>(bytes: &Bytes, mut f: F) -> Result<FukBook, String> {
+    let book = Book::options()
+        .title_fallback("Untitled")
+        //.enable_lazy() // Cannot use lazy on non-epub formats
+        .open_bytes(bytes.as_ref())
+        .map_err(|e| format!("failed to parse as eBook: {}", e))?;
     f().await;
     // Read TOC to get section titles
     let toc = {
         let mut toc  = HashMap::new();
         for navpoint in book.flatten_toc() {
             toc.insert(navpoint.full_path, navpoint.label);
+            f().await;
         }
         toc
     };
-    f().await;
     // Output object
     let mut fuk = FukBook {title: book.metadata().title.clone(), sections: Vec::new() };
     f().await;
-    // Parse each spine item
+    // Parse each item in the spine
     for (i, spine_item) in book.spine().iter().enumerate() {
-        let section = book.get_section(spine_item.index).ok()?;
+        let section = book.section(spine_item.index)
+            .map_err(|e| format!("failed to get section {}: {}", i, e))?;
         f().await;
         let html = section.raw_html;
-        let text = clean_text(from_read(&html.as_bytes()[..], html.len()).ok()?);
+        let text = clean_text(from_read(&html.as_bytes()[..], html.len())
+            .map_err(|e| format!("failed to convert HTML in section {} to text: {}", i, e))?);
         f().await;
         if text.len() == 0 {
             continue;
@@ -310,5 +330,5 @@ pub async fn future_fuk_from_ebook_bytes<F: FnMut() -> T, T: Future>(bytes: &[u8
         f().await;
     }
     // Return
-    Some(fuk)
+    Ok(fuk)
 }
