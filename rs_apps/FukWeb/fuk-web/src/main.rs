@@ -15,8 +15,8 @@ use web_sys::{Blob, BlobPropertyBag, HtmlAnchorElement, Url, HtmlInputElement, E
 
 use std::sync::mpsc::{Sender, Receiver, TryRecvError, channel};
 
-struct CancelHandle {
-    sender: Sender<()>,
+pub struct CancelHandle {
+    pub sender: Sender<()>,
 }
 impl CancelHandle {
     fn new() -> (Self, Receiver<()>) {
