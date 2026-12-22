@@ -86,3 +86,8 @@
 	field-sizing: content;
 	resize:  none;
 }
+
+#loading {
+	display: flex;
+	justify-content: center;
+}

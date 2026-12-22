@@ -1,5 +1,12 @@
+#![feature(mpsc_is_disconnected)]
+mod loading;
+use loading::loading_img;
+
 use fuk_ebook::{FukBook, FukSection};
 
+use std::sync::mpsc::{Sender, Receiver, TryRecvError, channel};
+
+use pin_project::pin_project;
 use web_sys::wasm_bindgen::JsCast;
 use gloo_console::log as println;
 use wasm_bindgen::closure::Closure;
@@ -7,6 +14,48 @@ use wasm_bindgen::JsValue;
 use web_sys::{HtmlInputElement, HtmlAnchorElement, Blob, Url , BlobPropertyBag};
 use yew::{Html, html, Context, Callback, DragEvent, Event, TargetCast, InputEvent};
 use yew::platform::spawn_local;
+
+
+struct CancelHandle {
+    sender: Sender<()>,
+}
+impl CancelHandle {
+    fn new() -> (Self, Receiver<()>) {
+        let (sender, receiver) = channel();
+        (Self {sender}, receiver)
+    }
+    fn is_disconnected(&self) -> bool {
+        self.sender.is_disconnected()
+    }
+}
+
+#[pin_project]
+struct CancelJob<T> {
+    #[pin]
+    future: T,
+    receiver: Receiver<()>,
+}
+impl<T: Future> CancelJob<T> {
+    fn new(future: T, receiver: Receiver<()>) -> Self {
+        Self{
+            future,
+            receiver
+        }
+    }
+}
+
+impl<T: Future> Future for CancelJob<T> {
+    type Output = Option<T::Output>;
+    fn poll(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<Self::Output> {
+        match self.receiver.try_recv() {
+            Err(TryRecvError::Disconnected) => {
+                return std::task::Poll::Ready(None);
+            },
+            _ => {/* do nothing */},
+        }
+        T::poll(self.project().future, cx).map(|v| Some(v))
+    }
+}
 
 pub enum ModifySection {
     UpdateTitle(String),
@@ -21,6 +70,7 @@ pub enum ModifyBook {
 }
 
 pub enum ViewerMsg {
+    LoadFailed,
     NewIndex(usize),
     NewFile(Option<web_sys::FileList>),
     NewBook(FukBook),
@@ -73,10 +123,22 @@ fn get_input_value(e: InputEvent) -> Option<String> {
 }
 
 pub struct FukViewer {
-    books: Vec<FukBook>,
-    index: usize,
+    loading: Vec<CancelHandle>,
+    books:   Vec<FukBook>,
+    index:   usize,
 }
 impl FukViewer {
+    fn clear_not_loading(&mut self) {
+        self.loading.retain(|v| !v.is_disconnected());
+    }
+    fn is_loading(&self) -> bool {
+        for a in &self.loading {
+            if ! a.is_disconnected(){
+                return true;
+            }
+        }
+        false
+    }
     fn file_dropper(&self, ctx: &Context<Self>) -> Html {
         let onchange  = ctx.link().callback(|e: Event| {
             let input: HtmlInputElement = e.target_unchecked_into();
@@ -230,13 +292,16 @@ impl yew::Component for FukViewer {
     type Message = ViewerMsg;
     type Properties = ();
     fn create(_ctx: &Context<Self>) -> Self {
-        Self {books: Vec::new(), index: 0}
+        Self {books: Vec::new(), index: 0, loading: Vec::new()}
     }
     fn view(&self, ctx: &Context<Self>) -> Html {
+        let loading_style = if self.is_loading() {""} else {"display:none;"};
         html!{
             <div id="viewerApp"> 
                 <h2>{"FukEditor"}</h2> 
                 {self.file_dropper(ctx)}
+                <br/>
+                <div id="loading" style={loading_style}>{loading_img()}</div>
                 <br/>
                 <button
                     id="createNew"
@@ -268,6 +333,10 @@ impl yew::Component for FukViewer {
     }
     fn update(&mut self, ctx: &Context<Self>, msg: Self::Message) -> bool {
         match msg {
+            ViewerMsg::LoadFailed => {
+                self.clear_not_loading();
+                true
+            }
             ViewerMsg::CloseCurrent => {
                 self.books.remove(self.index);
                 self.index = 0;
@@ -286,31 +355,45 @@ impl yew::Component for FukViewer {
                     }
                 };
                 for file in gloo::file::FileList::from(files).iter() {
+                    let (handle, receiver) = CancelHandle::new();
+                    self.loading.push(handle);
                     let link = ctx.link().clone();
                     let file = file.clone();
                     spawn_local(async move {
-                        let mut bytes = match gloo::file::futures::read_as_bytes(&file).await {
-                            Ok(bytes) => std::io::Cursor::new(bytes),
-                            Err(e) => {
-                                println!("Failed to load file: {}", e.to_string());
-                                return;
+                        let inner = async move {
+                            let mut bytes = match gloo::file::futures::read_as_bytes(&file).await {
+                                Ok(bytes) => std::io::Cursor::new(bytes),
+                                Err(e) => {
+                                    println!("Failed to load file: {}", e.to_string());
+                                    return;
+                                }
+                            };
+                            let book = FukBook::decode_fut(&mut bytes, || gloo_timers::future::TimeoutFuture::new(0)).await;
+                            match book {
+                                Ok(book) => {
+                                    link.send_message(ViewerMsg::NewBook(book));
+                                },
+                                Err(e) => {
+                                    println!("Invalid FUK book: {}", e);
+                                    return;
+                                }
                             }
                         };
-                        let book = FukBook::decode_fut(&mut bytes, || gloo_timers::future::TimeoutFuture::new(0)).await;
-                        match book {
-                            Ok(book) => {
-                                link.send_message(ViewerMsg::NewBook(book));
-                            },
-                            Err(e) => {
-                                println!("Invalid FUK book: {}", e);
-                                return;
+                        let job = CancelJob::new(inner, receiver);
+                        match job.await {
+                            Some(()) => {
+                                println!("Loaded successfully");
+                            }
+                            None => {
+                                println!("Load cancelled early");
                             }
                         }
                     });
                 }
-                false
+                true
             },
             ViewerMsg::NewBook(book) => {
+                self.clear_not_loading();
                 println!("Got new book!");
                 self.books.push(book);
                 true
