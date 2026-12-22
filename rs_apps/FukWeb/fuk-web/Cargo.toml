@@ -16,3 +16,4 @@ postcard = "1.2.0"
 gloo-console = "0.4.1"
 gloo-timers = { version = "0.4.1", features = ["futures"] }
 zip = "9.10.0"
+pin-project = "1.2.0"

@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use pin_project::pin_project;
 use gloo_console::log as println;
 use web_sys::DragEvent;
 use yew::{Component, Context, Html, html, Callback};
@@ -11,6 +12,46 @@ use wasm_bindgen::closure::Closure;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::JsValue;
 use web_sys::{Blob, BlobPropertyBag, HtmlAnchorElement, Url, HtmlInputElement, Event};
+
+use std::sync::mpsc::{Sender, Receiver, TryRecvError, channel};
+
+struct CancelHandle {
+    sender: Sender<()>,
+}
+impl CancelHandle {
+    fn new() -> (Self, Receiver<()>) {
+        let (sender, receiver) = channel();
+        (Self {sender}, receiver)
+    }
+}
+
+#[pin_project]
+struct CancelJob<T> {
+    #[pin]
+    future: T,
+    receiver: Receiver<()>,
+}
+impl<T: Future> CancelJob<T> {
+    fn new(future: T, receiver: Receiver<()>) -> Self {
+        Self{
+            future,
+            receiver
+        }
+    }
+}
+
+impl<T: Future> Future for CancelJob<T> {
+    type Output = Option<T::Output>;
+    fn poll(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<Self::Output> {
+        match self.receiver.try_recv() {
+            Err(TryRecvError::Disconnected) => {
+                return std::task::Poll::Ready(None);
+            },
+            _ => {/* do nothing */},
+        }
+        T::poll(self.project().future, cx).map(|v| Some(v))
+    }
+}
 
 fn new_null_timer() -> gloo_timers::future::TimeoutFuture {
     gloo_timers::future::TimeoutFuture::new(0)
@@ -78,20 +119,20 @@ pub struct Details<T> {
 }
 
 pub enum FileStatus {
-    Reading,
+    Reading(CancelHandle),
     FailedRead,
-    Loaded(usize),
-    FailedConvert,
+    Loaded(CancelHandle, usize),
+    FailedConvert(String),
     Converted(FukBook),
 }
 impl FileStatus {
     fn get_class(&self) -> &'static str {
         match self {
-            FileStatus::Reading       => "bookItem reading",
-            FileStatus::FailedRead    => "bookItem failedRead",
-            FileStatus::Loaded(_)     => "bookItem loaded",
-            FileStatus::FailedConvert => "bookItem failedConvert",
-            FileStatus::Converted(_)  => "bookItem converted",
+            FileStatus::Reading(_)       => "bookItem reading",
+            FileStatus::FailedRead       => "bookItem failedRead",
+            FileStatus::Loaded(_,_)      => "bookItem loaded",
+            FileStatus::FailedConvert(_) => "bookItem failedConvert",
+            FileStatus::Converted(_)     => "bookItem converted",
         }
     }
     fn is_ready(&self) -> bool {
@@ -103,8 +144,8 @@ impl FileStatus {
     }
     fn is_fail(&self) -> bool {
         match self {
-            FileStatus::FailedRead    => true,
-            FileStatus::FailedConvert => true,
+            FileStatus::FailedRead       => true,
+            FileStatus::FailedConvert(_) => true,
             _ => false
         }
 
@@ -114,15 +155,19 @@ impl FileStatus {
 impl std::fmt::Display for FileStatus {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> Result<(), std::fmt::Error> {
         match self {
-            FileStatus::Reading       => write!(f, "opening"),
-            FileStatus::FailedRead    => write!(f, "failed to open"),
-            FileStatus::Loaded(count) => write!(f, "opened ({} bytes)", count),
-            FileStatus::FailedConvert => write!(f, "failed to convert to FUK"),
-            FileStatus::Converted(_)  => write!(f, "converted"),
+            FileStatus::Reading(_)       => write!(f, "opening"),
+            FileStatus::FailedRead       => write!(f, "failed to open"),
+            FileStatus::Loaded(_,count)  => write!(f, "opened ({} bytes)", count),
+            FileStatus::FailedConvert(_) => write!(f, "failed to convert to FUK"),
+            FileStatus::Converted(_)     => write!(f, "converted"),
         }
     }
 }
-fn show_file(file: &FileStatus, name: String) -> Html {
+fn show_file(file: &FileStatus, name: String, ctx: &Context<App>) -> Html {
+    let v = name.clone();
+    let close_file = ctx.link().callback(move |_| {
+        Msg::Close(Details{name: v.clone(), data: ()})
+    });
     match file {
         FileStatus::Converted(book) => {
             let bytes = book.encode();
@@ -130,21 +175,26 @@ fn show_file(file: &FileStatus, name: String) -> Html {
             let onclick = Callback::from(move |_|{
                 let _ = download_bytes(&bytes, &fname, "application/octet-stream");
             });
-            html!{<div class={file.get_class()}><p>{format!("{}: {}", name, file)}</p><button onclick={onclick} class={"download"}>{"Download single"}</button></div>}
+            html!{<div class={file.get_class()}><p>{format!("{}: {}", name, file)}</p><div><button onclick={onclick} class={"download"}>{"Download single"}</button><button onclick={close_file} class="closeFileButton">{"Close"}</button></div></div>}
         },
+        FileStatus::FailedConvert(e) => {
+            html!{<div class={file.get_class()}><div class="fileText"><p>{format!("{}: {}", name, file)}</p><p class="failReason">{e}</p></div><button onclick={close_file} class="closeFileButton">{"Close"}</button></div>}
+
+        }
         _ => {
-            html!{<div class={file.get_class()}><p>{format!("{}: {}", name, file)}</p></div>}
+            html!{<div class={file.get_class()}><p>{format!("{}: {}", name, file)}</p><button onclick={close_file} class="closeFileButton">{"Close"}</button></div>}
         }
     }
 }
 
 pub enum Msg {
-    Converted(Details<Option<FukBook>>),
+    Converted(Details<Result<FukBook, String>>),
     Loaded(Details<Option<usize>>),
     Opened(Option<web_sys::FileList>),
     ZipAll,
     ZipAvailable(Option<Vec<u8>>),
     ClearAll,
+    Close(Details<()>),
 }
 
 pub enum ZipStatus {
@@ -178,6 +228,8 @@ impl Component for App {
         let file_count: usize = self.files.len();
         let fail_count: usize = self.files.iter().map(|(_,v)| v.is_fail() as usize).sum();
         let okay_count: usize = self.files.iter().map(|(_,v)| v.is_ready() as usize).sum();
+        let fail_style = if fail_count > 0 {""} else {"display:none;"};
+        let okay_style = if (file_count == okay_count) && (file_count > 0) {"border:3px solid green;"} else {""};
         html!{
             <div id="app">
                 <h2>{"FUK Converter"}</h2>
@@ -195,7 +247,7 @@ impl Component for App {
                             ondragenter={&noop_drag}
                             >
                             <i class="fa fa-cloud-upload"></i>
-                            <p>{"Click here or drop your ebooks in this box"}</p>
+                            <center><p>{"Click here or drop your ebooks in this box"}</p></center>
                         </div>
                     </label>
                     <input id="file-upload" type="file" multiple={true} onchange={
@@ -206,8 +258,8 @@ impl Component for App {
                     }/>
                 </div>
                 <div id="countSummary">
-                    <p id="countReady">{format!("Ready: {}/{}", okay_count, file_count)}</p>
-                    <p id="countFail" >{format!("Errors: {}/{}", fail_count, file_count)}</p>
+                    <p id="countReady" style={okay_style}>{format!("Ready: {}/{}", okay_count, file_count)}</p>
+                    <p id="countFail" style={fail_style}>{format!("Errors: {}/{}", fail_count, file_count)}</p>
                 </div>
                 <br/>
                 <br/>
@@ -230,12 +282,12 @@ impl Component for App {
                     </div>
                 </div>
                 <div id="fileContainer">
-                    <h3>{"Files:"}</h3>
-                    <ul>
+                    <br/>
+                    <div id="allFiles">
                     for (k, v) in &self.files {
-                        <li>{show_file(v, k.to_string())}</li>
+                        <div class="singleBook">{show_file(v, k.to_string(), ctx)}</div>
                     }
-                    </ul>
+                    </div>
                 </div>
                 //<div id="downloadAll" disabled={!(self.zip.enable_action() && (self.files.len() > 0))}>
             </div>
@@ -243,41 +295,67 @@ impl Component for App {
     }
     fn update(&mut self, ctx: &Context<Self>, msg: Self::Message) -> bool {
         match msg {
+            Msg::Close(k) => {
+                self.files.remove(&k.name);
+                true
+            }
             Msg::Opened(files) => {
                 println!("Opened!");
                 for file in gloo::file::FileList::from(files.expect("files")).iter() {
+                    let (handle, receiver) = CancelHandle::new();
                     let link = ctx.link().clone();
                     let name = file.name().clone();
                     let value = file.clone();
                     spawn_local(async move {
-                        let value = value;
-                        let bytes = match gloo::file::futures::read_as_bytes(&value).await {
-                            Ok(bytes) => {
-                                let status = Some(bytes.len());
-                                link.send_message(Msg::Loaded(Details {name: name.clone(), data:  status}));
-                                bytes
-                            },
-                            Err(_) => {
-                                let status = None;
-                                link.send_message(Msg::Loaded(Details {name, data:  status}));
-                                return;
-                            }
+                        let inner = async move {
+                            let value = value;
+                            let bytes = match gloo::file::futures::read_as_bytes(&value).await {
+                                Ok(bytes) => {
+                                    let status = Some(bytes.len());
+                                    link.send_message(Msg::Loaded(Details {name: name.clone(), data:  status}));
+                                    bytes
+                                },
+                                Err(_) => {
+                                    let status = None;
+                                    link.send_message(Msg::Loaded(Details {name, data:  status}));
+                                    return;
+                                }
+                            };
+                            let f = || gloo_timers::future::TimeoutFuture::new(0);
+                            let book = convert_to_fuk_async(&bytes, f).await;
+                            link.send_message(Msg::Converted(Details{name, data: book}));
                         };
-                        let f = || gloo_timers::future::TimeoutFuture::new(0);
-                        let book = convert_to_fuk_async(&bytes, f).await;
-                        link.send_message(Msg::Converted(Details{name, data: book.ok()}));
+                        let job = CancelJob::new(inner, receiver);
+                        match job.await {
+                            Some(()) => {
+                                println!("Finished converting book");
+                            },
+                            None => {
+                                println!("Conversion finished early");
+                            }
+                        }
                     });
-                    self.files.insert(file.name(), FileStatus::Reading);
+                    self.files.insert(file.name(), FileStatus::Reading(handle));
                 }
                 true
             },
             Msg::Loaded(details) => {
-                if !self.files.contains_key(&details.name) {
-                    return false;
-                }
+                let handle = match self.files.remove(&details.name) {
+                    Some(FileStatus::Reading(handle)) => handle,
+                    Some(f) => {
+                        // Return file and stil
+                        println!("Unexpected message for known file?");
+                        self.files.insert(details.name, f);
+                        return false
+                    }
+                    _ => {
+                        println!("Unexpected message for unknown file?");
+                        return false;
+                    }
+                };
                 match &details.data {
                     Some(count) => {
-                        self.files.insert(details.name, FileStatus::Loaded(*count));
+                        self.files.insert(details.name, FileStatus::Loaded(handle, *count));
                     },
                     None => {
                         self.files.insert(details.name, FileStatus::FailedRead);
@@ -290,11 +368,11 @@ impl Component for App {
                     return false;
                 }
                 match details.data {
-                    Some(data) => {
+                    Ok(data) => {
                         self.files.insert(details.name, FileStatus::Converted(data));
                     },
-                    None => {
-                        self.files.insert(details.name, FileStatus::FailedConvert);
+                    Err(e) => {
+                        self.files.insert(details.name, FileStatus::FailedConvert(e));
                     }
                 }
                 true

@@ -516,6 +516,7 @@ dependencies = [
  "gloo-console 0.4.1",
  "gloo-timers 0.4.1",
  "js-sys",
+ "pin-project",
  "postcard",
  "serde",
  "wasm-bindgen",

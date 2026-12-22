@@ -11,21 +11,21 @@ h2 {
 	justify-content: center;
 }
 #dropContainer {
-	display: flex;
-	justify-content: center;
-	border: 3px solid;
-	border-radius: 15px;
 }
 #innerContainer {
-	top: 0;
-	left: 0;
-	height: 100%;
-	width: 100%;
 }
 #dropContainer p {
+	border: 1px solid;
+	border-radius: 8px;
 	margin-top: 0rem;
 	padding: 8px;
+	align: center;
 }
+
+#dropContainer p:hover {
+	background-color: #ddd;
+}
+
 #dropContainer input {
 	display: none;
 }
@@ -36,7 +36,6 @@ h2 {
 }
 
 #countReady {	
-	border: 3px solid green;
 	border-radius: 8px;
 	padding: 4px;
 }
@@ -49,9 +48,42 @@ h2 {
 
 #allActions {
 	display: flex;
+	justify-content: center;
+	gap: 8px;
 }
 
 .bookItem {
 	display: flex;
 	justify-content: space-between;
+}
+
+.singleBook {
+	padding: 4px;
+	border-top: 2px solid;
+	border-left: 2px solid;
+	border-right: 2px solid;
+}
+.singleBook p {
+	margin-top: 0;
+}
+.singleBook:first-child {
+	border-top-left-radius: 8px;
+	border-top-right-radius: 8px;
+}
+.singleBook:last-child {
+	border-bottom: 2px solid;
+	border-bottom-left-radius: 8px;
+	border-bottom-right-radius: 8px;
+}
+
+#allFiles {
+
+}
+
+.failReason {
+	color: red;
+}
+
+.closeFileButton {
+	color: red;
 }
