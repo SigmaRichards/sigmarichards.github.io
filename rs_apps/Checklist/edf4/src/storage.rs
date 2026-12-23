@@ -18,11 +18,11 @@ fn get_counts(cookie: &StorageClass) -> Vec<(usize, usize, Vec<(usize, usize)>)>
             .len())
     };
     let mut out = Vec::new();
-    for (i, vi) in data::CLASS_WEAPONS.iter().enumerate() {
+    for vi in data::CLASS_WEAPONS.iter() {
         let mut class_tot = 0;
         let mut class_cur = 0;
         let mut type_counts = Vec::new();
-        for (j, vj) in vi.types.iter().enumerate() {
+        for vj in vi.types.iter() {
             let c_tot = vj.weapons.len();
             let c_cur = inner(vi.name, vj.name).unwrap_or(0);
             class_tot += c_tot;

@@ -1,4 +1,4 @@
-#![feature(hash_set_entry)]
+//#![feature(hash_set_entry)]
 mod storage;
 use storage::Cookie;
 
@@ -8,7 +8,7 @@ use data::CLASS_WEAPONS;
 use std::ops::Deref;
 
 use yew::prelude::*;
-use gloo_console::log as println;
+//use gloo_console::log as println;
 use web_sys::HtmlInputElement;
 use web_sys::wasm_bindgen::JsCast;
 
@@ -48,7 +48,7 @@ impl Component for App {
         let mut collapsed = Vec::new();
         for c_class in CLASS_WEAPONS.deref() {
             let mut c_vec = Vec::new();
-            for c_type in &c_class.types {
+            for _c_type in &c_class.types {
                 c_vec.push(true);
             }
             collapsed.push(c_vec);
@@ -152,7 +152,7 @@ impl Component for App {
             </div>
         }
     }
-    fn update(&mut self, ctx: &Context<Self>, msg: Self::Message) -> bool {
+    fn update(&mut self, _ctx: &Context<Self>, msg: Self::Message) -> bool {
         match msg {
             Msg::SetFilterLo(s) => {
                 self.filter_lo = s;
