@@ -40,16 +40,23 @@ pub struct Cookie {
 }
 impl Cookie {
     pub fn load() -> Self {
-        let data = get_cookie().unwrap_or({
-            println!("No cookie stored");
-            let data = StorageClass::new();
-            set_cookie(&data);
-            data
-        });
+        let data = match get_cookie() {
+            Some(data) => {
+                println!(format!("Got cookie: {:?}", data));
+                data
+            },
+            _ => {
+                println!("No cookie stored");
+                let data = StorageClass::new();
+                set_cookie(&data);
+                data
+            }
+        };
         let counts = get_counts(&data);
         Self{data, counts}
     }
     pub fn save(&self) {
+        println!("Save called");
         set_cookie(&self.data);
     }
     pub fn check(&self, class_index: usize, type_index: usize, weapon_index: usize) -> bool {
@@ -91,7 +98,13 @@ impl Cookie {
 }
 
 fn get_cookie() -> Option<StorageClass> {
-    LocalStorage::get(STORAGE_KEY).ok()
+    match LocalStorage::get(STORAGE_KEY) {
+        Ok(v) => Some(v),
+        Err(e) => {
+            println!("Error getting cookie: {}", e.to_string());
+            None
+        }
+    }
 }
 
 fn set_cookie(cookie: &StorageClass) {
