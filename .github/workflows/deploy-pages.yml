@@ -1,0 +1,94 @@
+# Made by Isaac Van Doren. Source at https://github.com/isaacvando/elm-to-gh-pages.
+name: Deploy Sigmari.ch to Pages
+
+on:
+  # Runs on pushes targeting the default branch
+  push:
+    branches: ["main"]
+
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+
+# Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Allow only one concurrent deployment, skipping runs queued between the run in-progress and latest queued.
+# Cancel current deployment when a new push occurs
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup rust
+        run: rustup target add wasm32-unknown-unknown
+
+      - name: Rust nightly
+        run: rustup target add wasm32-unknown-unknown --toolchain nightly
+
+      - name: Setup trunk
+        run: cargo install --locked trunk
+
+      - name: Setup pandoc
+        run: sudo apt install -y pandoc
+
+      - name: Checkout
+        uses: actions/checkout@v7
+     
+      - name: Build Elm artifact
+        uses: jorelali/setup-elm@v6
+        with:
+          elm-version: 0.19.1
+          #    run-as-root: true
+
+      - run: python3 tools/build.py
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v5.0.1
+        with:
+          path: 'build'
+          
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5.0.1
+        continue-on-error: true
+
+      - name: Wait before retrying deploy to GitHub Pages
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 5
+
+      - name: Deploy to GitHub Pages (Retry 1)
+        id: deployment_retry_1
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v5.0.1
+        continue-on-error: true
+
+      - name: Wait before retrying deploy to GitHub Pages
+        if: steps.deployment_retry_1.outcome == 'failure'
+        run: sleep 20
+
+      - name: Deploy to GitHub Pages (Retry 2)
+        id: deployment_retry_2
+        if: steps.deployment_retry_1.outcome == 'failure'
+        uses: actions/deploy-pages@v5.0.1
+        continue-on-error: true
+
+      - name: Wait before retrying deploy to GitHub Pages
+        if: steps.deployment_retry_2.outcome == 'failure'
+        run: sleep 60
+
+      - name: Deploy to GitHub Pages (Retry 3)
+        id: deployment_retry_3
+        if: steps.deployment_retry_2.outcome == 'failure'
+        uses: actions/deploy-pages@v5.0.1

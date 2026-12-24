@@ -1,0 +1,19 @@
+<script>
+  customElements.define('math-katex',
+    class extends HTMLElement {
+      constructor() { super(); }
+      connectedCallback() { this.setContent(); }
+      attributeChangedCallback() { this.setContent(); }
+      static get observedAttributes() { return [ 'texstring', 'displaymode' ]; }
+      setContent()
+      {
+        const texstring = this.getAttribute('texstring');
+        const displaymode = this.getAttribute('displaymode')
+        this.innerHTML = katex.renderToString(texstring, { 
+  	      throwOnErrr: false,
+  	      displayMode: (displaymode === "true")
+        });
+      }
+    }
+  );
+</script>
