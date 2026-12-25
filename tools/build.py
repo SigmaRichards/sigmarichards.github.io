@@ -58,7 +58,7 @@ def build_skeleton():
     print("Finished building template")
 
 def build_md(md_path):
-    out = subprocess.run(["pandoc", md_path, "-f", "markdown", "-t", "html"], capture_output = True)
+    out = subprocess.run(["pandoc", md_path, "-f", "markdown", "-t", "html", "--ascii"], capture_output = True)
     return out.stdout.decode(encoding="utf-8")
 
 def build_md_dir(src_dir, dst_dir):

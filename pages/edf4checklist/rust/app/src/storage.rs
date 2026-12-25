@@ -1,4 +1,4 @@
-use crate::data;
+use crate::json::CLASS_WEAPONS;
 
 use gloo_storage::{Storage, LocalStorage};
 use gloo_console::log as println;
@@ -11,31 +11,33 @@ type WeaponType   = HashSet<String>;
 type WeaponClass  = HashMap<String, WeaponType>;
 type StorageClass = HashMap<String, WeaponClass>;
 
-fn get_counts(cookie: &StorageClass) -> Vec<(usize, usize, Vec<(usize, usize)>)>{
+fn get_counts(cookie: &StorageClass) -> HashMap<String, ((usize, usize), HashMap<String, (usize, usize)>)>{
     let inner = |i, j| {
-        Some(cookie.get(i)?
+        Some(cookie
+            .get(i)?
             .get(j)?
-            .len())
+            .len()
+        )
     };
-    let mut out = Vec::new();
-    for vi in data::CLASS_WEAPONS.iter() {
+    let mut out = HashMap::new();
+    for (kc,vi) in CLASS_WEAPONS.iter() {
         let mut class_tot = 0;
         let mut class_cur = 0;
-        let mut type_counts = Vec::new();
-        for vj in vi.types.iter() {
-            let c_tot = vj.weapons.len();
-            let c_cur = inner(vi.name, vj.name).unwrap_or(0);
+        let mut type_counts = HashMap::new();
+        for (kt,vj) in vi.iter() {
+            let c_tot = vj.len();
+            let c_cur = inner(kc, kt).unwrap_or(0);
             class_tot += c_tot;
             class_cur += c_cur;
-            type_counts.push((c_tot, c_cur));
+            type_counts.insert(kt.clone(), (c_tot, c_cur));
         }
-        out.push((class_tot, class_cur, type_counts));
+        out.insert(kc.clone(), ((class_tot, class_cur), type_counts));
     }
     out
 }
 
 pub struct Cookie {
-    counts: Vec<(usize, usize, Vec<(usize, usize)>)>,
+    counts: HashMap<String, ((usize, usize), HashMap<String, (usize, usize)>)>,
     data: StorageClass,
 }
 impl Cookie {
@@ -59,14 +61,12 @@ impl Cookie {
         println!("Save called");
         set_cookie(&self.data);
     }
-    pub fn check(&self, class_index: usize, type_index: usize, weapon_index: usize) -> bool {
-        let class_key  = data::CLASS_WEAPONS[class_index].name.to_string();
-        let type_key   = data::CLASS_WEAPONS[class_index].types[type_index].name.to_string();
-        let weapon_key = data::CLASS_WEAPONS[class_index].types[type_index].weapons[weapon_index].name.to_string();
+    pub fn check(&self, c_class: &String, c_type: &String, c_weapon: &String) -> bool {
         let inner = || {
-            if self.data.get(&class_key)?
-                .get(&type_key)?
-                .contains(&weapon_key) {
+            if self.data
+                .get(c_class)?
+                .get(c_type)?
+                .contains(c_weapon) {
                 Some(())
             }else {
                 None
@@ -74,26 +74,34 @@ impl Cookie {
         };
         inner().is_some()
     }
-    pub fn toggle(&mut self, class_index: usize, type_index: usize, weapon_index: usize) {
-        let class_key  = data::CLASS_WEAPONS[class_index].name.to_string();
-        let type_key   = data::CLASS_WEAPONS[class_index].types[type_index].name.to_string();
-        let weapon_key = data::CLASS_WEAPONS[class_index].types[type_index].weapons[weapon_index].name.to_string();
-        let set = self.data.entry(class_key)
+    pub fn toggle(&mut self, c_class: &String, c_type: &String, c_weapon: &String) {
+        let set = self.data
+            .entry(c_class.clone())
             .or_insert_with(|| HashMap::new())
-            .entry(type_key)
+            .entry(c_type.clone())
             .or_insert_with(|| HashSet::new());
-        if ! set.remove(&weapon_key) {
-            set.insert(weapon_key);
+        if ! set.remove(c_weapon) {
+            set.insert(c_weapon.clone());
         }
         self.counts = get_counts(&self.data);
         self.save();
     }
-    pub fn class_counts(&self, class_index: usize) -> (usize, usize) {
-        let (a, b, _) = self.counts[class_index];
+    pub fn class_counts(&self, c_class: &String) -> (usize, usize) {
+        let (a, b) = self.counts
+            .get(c_class)
+            .expect("unexpected key")
+            .0;
         (a, b)
     }
-    pub fn type_counts(&self, class_index: usize, type_index: usize) -> (usize, usize) {
-        self.counts[class_index].2[type_index]
+    pub fn type_counts(&self, c_class: &String, c_type: &String) -> (usize, usize) {
+        println!("COunts: {}, {}", c_class, c_type);
+        let (a, b) = self.counts
+            .get(c_class)
+            .expect("unexpected key")
+            .1
+            .get(c_type)
+            .expect("unexpect type key");
+        (*a, *b)
     }
 }
 
@@ -108,7 +116,6 @@ fn get_cookie() -> Option<StorageClass> {
 }
 
 fn set_cookie(cookie: &StorageClass) {
-
     if let Err(e) = LocalStorage::set(STORAGE_KEY, cookie) {
         println!("Failed to set cookie: ", e.to_string());
     }else {
