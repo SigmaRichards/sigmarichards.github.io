@@ -74,11 +74,11 @@ const JSON_VALUE: Lazy<Value> = Lazy::new(||{
                 "Sparrow Shot M3": 55,
                 "Sparrow Shot MX": 72,
                 //
-                "Sting Shot": 0,
-                "Slug Shot": 0,
-                "Slug Shot": 0,
-                "Slug Shot": 0,
-                "Slug Shot": 0,
+                "Sting Shot":    2,
+                "Slug Shot":    10,
+                "Slug Shot BC": 30,
+                "Slug Shot DA": 71,
+                "Slug Shot EA": 82,
             },
             "Sniper Rifles": {
                 "MMF40":     0,
@@ -311,8 +311,10 @@ pub static KEYS: Lazy<Vec<(String, Vec<(String, Vec<String>)>)>> = Lazy::new(||{
     for (k0, v0) in CLASS_WEAPONS.iter() {
         let mut a0 = Vec::new();
         for (k1, v1) in v0.iter() {
+            let mut ws : Vec<(&String, &WeaponData)> = v1.iter().collect();
+            ws.sort_by_key(|(a, b)| *b);
             let mut a1 = Vec::new();
-            for (k2, _) in v1.iter() {
+            for (k2, _) in ws.drain(..) {
                 a1.push(k2.clone());
             }
             a0.push((k1.clone(), a1));
